@@ -1,3 +1,9 @@
+# 2026-11-29 — Shell Native V1 completed
+
+[GPU #46234376984](https://github.com/kolihhan/gemma-4-kaggle/actions/runs/46234376984) SUCCESS 15:21 MYT. Champion 1/4 vs Shell Native 2/4, +1/-0, 74 vs 106 calls (+43.24%), 1038.18 vs 1024.14 seconds, 3/4 nonempty patches both. Shell requests 33 vs 106, all traces available but command status extractor incomplete. Interface change used, joint prompt/tool intervention, reused tiny cohort. Cost gate fails; no promotion, training or official submission. [Full record](docs/research/2026-11-29-shell-native.md). Last authenticated official .18 Champion and C; private unknown.
+
+---
+
 # 2026-11-29 — Action Branch completed, zero observed adoption
 
 [Actual #46212851759](https://github.com/kolihhan/gemma-4-kaggle/actions/runs/46212851759) SUCCESS, 8/8 evaluations, Champion 1/4 vs Action Branch 2/4, +1/-0, calls 83 vs 87, seconds 1203.91 vs 1121.42. All four candidate traces present; alternative_action recorded requests 0/4, later native edits after branch 0/4. Optional policy fails adoption gate; no causal gain or promotion. [Research record](docs/research/2026-11-29-action-branch.md). GPU inference completed, no training or submission. Last official Champion and Budget C both .18; private unknown. Do not repeat optional branch or force another prompt without a demonstrably legal control mechanism and discriminating evidence.
