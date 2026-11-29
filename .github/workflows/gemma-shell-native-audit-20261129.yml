@@ -1,0 +1,28 @@
+name: Gemma shell-native actual trace audit CPU
+on:
+  push:
+    branches: [research/independent-reset-20261128]
+    paths: [.github/workflows/gemma-shell-native-audit-20261129.yml]
+permissions: {contents: read}
+jobs:
+  audit:
+    if: github.event.head_commit.message == 'GO_SHELL_NATIVE_TRACE_AUDIT_20261129'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: |
+          set -euo pipefail
+          python -c 'from scripts.audit_shell_native_20261129 import smoke;smoke();print("SHELL_AUDIT_SMOKE=PASS")'
+          pip install -q kaggle==2.2.5 six==1.17.0
+          root="$(mktemp -d)"
+          trap 'rm -rf "$root"' EXIT
+          mkdir "$root/shell" "$root/prior"
+          kaggle kernels output kolihhan/gemma4-shell-native-paired-20261129-v1 -p "$root/shell" -o >/dev/null
+          kaggle kernels output kolihhan/gemma4-fork-v1-paired-20261127 -p "$root/prior" -o >/dev/null
+          python -m scripts.audit_shell_native_20261129 --root "$root/shell" --previous "$root/prior/paired_fork31b_results.json"
