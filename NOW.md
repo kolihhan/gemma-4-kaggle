@@ -1,3 +1,9 @@
+# 2026-11-29 — Action Branch lifecycle passed; real pilot in progress
+
+[CPU #46212205106](https://github.com/kolihhan/gemma-4-kaggle/actions/runs/46212205106) SUCCESS: skip_summarization=true ends scripted root invocation after child return, false continues and edits; no quality inference. [Paired #46212851759](https://github.com/kolihhan/gemma-4-kaggle/actions/runs/46212851759) in progress, exact CPU-probed candidate vs Champion, 4 reused tasks / 8 evaluations, private bounded GPU, trace uptake diagnostics, no training or official submit. GPU push not confirmed. Optional model-driven next-action proposer, not hard-controlled branch search. [Research record](docs/research/2026-11-29-action-branch.md). Last official Champion and C both .18, private unknown.
+
+---
+
 # 2026-11-29 — C terminal .18; common-case evidence closed
 
 [Authenticated #46211236950](https://github.com/kolihhan/gemma-4-kaggle/actions/runs/46211236950) SUCCESS 09:27 MYT: Champion #58183466 .18, Budget C #59001063 COMPLETE .18, one daily slot available, private unknown. [Shared-case comparison #46211336887](https://github.com/kolihhan/gemma-4-kaggle/actions/runs/46211336887) SUCCESS: same six reused tasks, exact Champion controls 3/6, 2/6, 4/6 across runs; C 4/6 identical flags to one Champion run; Multisurface 4/6, one discordance each vs C. Confounded descriptive comparison, not hidden-score forecast. Keep both .18 as provisional fallback choices; no final selection changes, no new submission or GPU. [Full decision](docs/research/2026-11-29-budget-c-official-result.md). No promotion of CORE6, no smaller-model speculative submit, no repeated local microbenchmarks without new evidence.
