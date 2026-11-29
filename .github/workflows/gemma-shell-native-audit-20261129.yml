@@ -6,7 +6,7 @@ on:
 permissions: {contents: read}
 jobs:
   audit:
-    if: github.event.head_commit.message == 'GO_SHELL_NATIVE_TRACE_AUDIT_20261129'
+    if: github.event.head_commit.message == 'GO_SHELL_NATIVE_DETAILS_AUDIT_20261129'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
