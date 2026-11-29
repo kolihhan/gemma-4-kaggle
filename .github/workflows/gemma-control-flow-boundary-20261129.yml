@@ -6,7 +6,7 @@ on:
 permissions: {contents: read}
 jobs:
   audit:
-    if: github.event.head_commit.message == 'GO_CONTROL_FLOW_BOUNDARY_READONLY_20261129'
+    if: github.event.head_commit.message == 'GO_CONTROL_FLOW_SCHEMA_DIAGNOSTIC_20261129'
     runs-on: ubuntu-latest
     timeout-minutes: 6
     env:
@@ -36,15 +36,15 @@ jobs:
                       for n in ast.walk(tree):
                           if isinstance(n,ast.ClassDef) and name.startswith("adk_submission/"):
                               fields={ast.unparse(f.target):ast.unparse(f.annotation) for f in n.body if isinstance(f,ast.AnnAssign)}
-                              if "agent_class" in fields or n.name in ("GenerateContentConfig","GenerationConstraints","AgentToolConfig","SandboxedAgentConfig"):
+                              if fields or "Agent" in n.name:
                                   schemas.append({"module":name,"class":n.name,"bases":[ast.unparse(b) for b in n.bases],"fields":fields})
                           if isinstance(n,ast.Call):
                               func=ast.unparse(n.func)
-                              if name.startswith("adk_submission/") and func.split(".")[-1] in ("LlmAgent","SequentialAgent","ParallelAgent","LoopAgent"):
+                              if name.startswith("adk_submission/") and (func.split(".")[-1] in ("LlmAgent","SequentialAgent","ParallelAgent","LoopAgent") or ("compiler" in name and any(k.arg in ("sub_agents","max_iterations","include_contents","model","agent_class") for k in n.keywords))):
                                   compilers.append({"module":name,"line":n.lineno,"call":func,"kwargs":[k.arg for k in n.keywords]})
                               if name.startswith("swegemma/") and (func.split(".")[-1] in ("compile_submission","ToolRegistry","CallbackRegistry","App","EventsCompactionConfig") or ("registry" in func.lower() and func.endswith(".register"))):
                                   host.append({"module":name,"line":n.lineno,"call":func,"literal_args":[a.value for a in n.args if isinstance(a,ast.Constant) and isinstance(a.value,str)],"kwargs":[k.arg for k in n.keywords]})
-          assert schemas and compilers and host
+          print('AST_COUNTS='+json.dumps([len(schemas),len(compilers),len(host)]),flush=True)
           print("CONTROL_FLOW_SCHEMA="+json.dumps(schemas,sort_keys=True),flush=True)
           print("CONTROL_FLOW_COMPILERS="+json.dumps(compilers,sort_keys=True),flush=True)
           print("CONTROL_FLOW_HOST="+json.dumps(host,sort_keys=True),flush=True)
