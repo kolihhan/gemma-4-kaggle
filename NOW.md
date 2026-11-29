@@ -1,3 +1,9 @@
+# 2026-11-29 — C terminal .18; common-case evidence closed
+
+[Authenticated #46211236950](https://github.com/kolihhan/gemma-4-kaggle/actions/runs/46211236950) SUCCESS 09:27 MYT: Champion #58183466 .18, Budget C #59001063 COMPLETE .18, one daily slot available, private unknown. [Shared-case comparison #46211336887](https://github.com/kolihhan/gemma-4-kaggle/actions/runs/46211336887) SUCCESS: same six reused tasks, exact Champion controls 3/6, 2/6, 4/6 across runs; C 4/6 identical flags to one Champion run; Multisurface 4/6, one discordance each vs C. Confounded descriptive comparison, not hidden-score forecast. Keep both .18 as provisional fallback choices; no final selection changes, no new submission or GPU. [Full decision](docs/research/2026-11-29-budget-c-official-result.md). No promotion of CORE6, no smaller-model speculative submit, no repeated local microbenchmarks without new evidence.
+
+---
+
 # 2026-11-29 — External patch generation evidence; no scored new candidate
 
 [Public source audit #46174151029](https://github.com/kolihhan/gemma-4-kaggle/actions/runs/46174151029) SUCCESS: Hitarth guide .24 is third-party title, its included exact prompt explicitly unscored; second notebook pull blocked. Independent Pathak & Upadhyay ledger: 26/45 wrong fixes in right file, 3 never located, 6 edited elsewhere, 10 empty; observational only. Official rules one submit/day and up to two final selections. [Evidence and decision](docs/research/2026-11-29-patch-generation-external-evidence.md). No new GPU, inference, training, submission or final selection; last Champion .18 and C pending at 02:01 MYT, private unknown. No speculative copy or repeated retrieval experiment promoted.
