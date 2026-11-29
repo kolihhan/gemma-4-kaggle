@@ -1,0 +1,52 @@
+name: Gemma exact declarative control-flow boundary
+on:
+  push:
+    branches: [research/independent-reset-20261128]
+    paths: [.github/workflows/gemma-control-flow-boundary-20261129.yml]
+permissions: {contents: read}
+jobs:
+  audit:
+    if: github.event.head_commit.message == 'GO_CONTROL_FLOW_BOUNDARY_READONLY_20261129'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+    steps:
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: |
+          set -euo pipefail
+          pip install -q kaggle==2.2.5 six==1.17.0
+          root="$(mktemp -d)"
+          trap 'rm -rf "$root"' EXIT
+          for wheel in adk_submission-0.2.13-py3-none-any.whl swegemma-0.2.11-py3-none-any.whl; do
+            kaggle datasets download -d metric/gemma-4-developer-agent-wheelhouse -f "$wheel" -p "$root" --unzip >/dev/null
+          done
+          printf '%s  %s\n' f156f0bd84580ccb9334726d114d7a5481f16d3a6e2887cc4d276ced0ef8d99d "$root/adk_submission-0.2.13-py3-none-any.whl" 9ad876581f3acde8ec3c369858f0834e2b9f41a3cffce3ca42f09cb090aea9d3 "$root/swegemma-0.2.11-py3-none-any.whl" | sha256sum -c -
+          ROOT="$root" python - <<'PY'
+          import ast,json,os,zipfile
+          from pathlib import Path
+          schemas=[];compilers=[];host=[]
+          for wheel in Path(os.environ["ROOT"]).glob("*.whl"):
+              with zipfile.ZipFile(wheel) as z:
+                  for name in z.namelist():
+                      if not name.endswith(".py") or not name.startswith(("adk_submission/","swegemma/")):continue
+                      source=z.read(name).decode()
+                      tree=ast.parse(source)
+                      for n in ast.walk(tree):
+                          if isinstance(n,ast.ClassDef) and name.startswith("adk_submission/"):
+                              fields={ast.unparse(f.target):ast.unparse(f.annotation) for f in n.body if isinstance(f,ast.AnnAssign)}
+                              if "agent_class" in fields or n.name in ("GenerateContentConfig","GenerationConstraints","AgentToolConfig","SandboxedAgentConfig"):
+                                  schemas.append({"module":name,"class":n.name,"bases":[ast.unparse(b) for b in n.bases],"fields":fields})
+                          if isinstance(n,ast.Call):
+                              func=ast.unparse(n.func)
+                              if name.startswith("adk_submission/") and func.split(".")[-1] in ("LlmAgent","SequentialAgent","ParallelAgent","LoopAgent"):
+                                  compilers.append({"module":name,"line":n.lineno,"call":func,"kwargs":[k.arg for k in n.keywords]})
+                              if name.startswith("swegemma/") and (func.split(".")[-1] in ("compile_submission","ToolRegistry","CallbackRegistry","App","EventsCompactionConfig") or ("registry" in func.lower() and func.endswith(".register"))):
+                                  host.append({"module":name,"line":n.lineno,"call":func,"literal_args":[a.value for a in n.args if isinstance(a,ast.Constant) and isinstance(a.value,str)],"kwargs":[k.arg for k in n.keywords]})
+          assert schemas and compilers and host
+          print("CONTROL_FLOW_SCHEMA="+json.dumps(schemas,sort_keys=True),flush=True)
+          print("CONTROL_FLOW_COMPILERS="+json.dumps(compilers,sort_keys=True),flush=True)
+          print("CONTROL_FLOW_HOST="+json.dumps(host,sort_keys=True),flush=True)
+          print("NO_GPU_NO_MODEL_NO_SUBMISSION",flush=True)
+          PY
