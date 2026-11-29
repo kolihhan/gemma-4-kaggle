@@ -1,3 +1,9 @@
+# 2026-11-29 — Action Branch completed, zero observed adoption
+
+[Actual #46212851759](https://github.com/kolihhan/gemma-4-kaggle/actions/runs/46212851759) SUCCESS, 8/8 evaluations, Champion 1/4 vs Action Branch 2/4, +1/-0, calls 83 vs 87, seconds 1203.91 vs 1121.42. All four candidate traces present; alternative_action recorded requests 0/4, later native edits after branch 0/4. Optional policy fails adoption gate; no causal gain or promotion. [Research record](docs/research/2026-11-29-action-branch.md). GPU inference completed, no training or submission. Last official Champion and Budget C both .18; private unknown. Do not repeat optional branch or force another prompt without a demonstrably legal control mechanism and discriminating evidence.
+
+---
+
 # 2026-11-29 — Action Branch lifecycle passed; real pilot in progress
 
 [CPU #46212205106](https://github.com/kolihhan/gemma-4-kaggle/actions/runs/46212205106) SUCCESS: skip_summarization=true ends scripted root invocation after child return, false continues and edits; no quality inference. [Paired #46212851759](https://github.com/kolihhan/gemma-4-kaggle/actions/runs/46212851759) in progress, exact CPU-probed candidate vs Champion, 4 reused tasks / 8 evaluations, private bounded GPU, trace uptake diagnostics, no training or official submit. GPU push not confirmed. Optional model-driven next-action proposer, not hard-controlled branch search. [Research record](docs/research/2026-11-29-action-branch.md). Last official Champion and C both .18, private unknown.
