@@ -41,7 +41,24 @@ def command_labels(cmd):
 def state(obs):
     # Official trace variants: direct observation/content and nested results;
     # inspect numeric metadata only, never infer exit code from stdout.
-    return response(obs)[0]
+    def candidates(x,depth=0):
+        if depth>8:return []
+        if isinstance(x,str):
+            try:return candidates(json.loads(x),depth+1)
+            except (ValueError,TypeError):return []
+        if isinstance(x,list):return [v for item in x for v in candidates(item,depth+1)]
+        if not isinstance(x,dict):return []
+        d=x.get("details")
+        if not isinstance(d,dict):d={}
+        rc=x.get("exit_code",d.get("exit_code"))
+        if type(rc) is int:return ["zero" if rc==0 else "nonzero"]
+        inner=[v for k in ("results","content","text","result","response") if k in x for v in candidates(x[k],depth+1)]
+        if inner:return inner
+        if x.get("error_type")=="TimeoutExceeded" or x.get("status")=="timeout":return ["timeout"]
+        if x.get("status")=="error":return ["tool_error"]
+        return []
+    vals=candidates(obs)
+    return vals[0] if len(vals)==1 else "unknown"
 
 def reduce(trace):
     assert isinstance(trace.get("steps"),list)
