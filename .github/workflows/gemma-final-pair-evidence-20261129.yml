@@ -1,0 +1,53 @@
+name: Gemma existing scored candidate diversity check
+on:
+  push:
+    branches: [research/independent-reset-20261128]
+    paths: [.github/workflows/gemma-final-pair-evidence-20261129.yml]
+permissions: {contents: read}
+jobs:
+  compare:
+    if: github.event.head_commit.message == 'GO_FINAL_PAIR_EVIDENCE_READONLY_20261129'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+    steps:
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: |
+          set -euo pipefail
+          pip install -q kaggle==2.2.5 six==1.17.0
+          root="$(mktemp -d)"
+          trap 'rm -rf "$root"' EXIT
+          mkdir "$root/factorial" "$root/multi" "$root/fork"
+          kaggle kernels output kolihhan/gemma4-budget-factorial30-31b-20261127-v1 -p "$root/factorial" -o >/dev/null
+          kaggle kernels output kolihhan/gemma4-multisurface-clean17-paired-20261126-v1 -p "$root/multi" -o >/dev/null
+          kaggle kernels output kolihhan/gemma4-fork-v1-paired-20261127 -p "$root/fork" -o >/dev/null
+          ROOT="$root" python - <<'PY'
+          import hashlib,itertools,json,os
+          from pathlib import Path
+          root=Path(os.environ["ROOT"])
+          sources=[
+            ("factorial","budget_factorial_real31b.json",6,30,{"champion":"champion_factorial","C":"C"}),
+            ("multi","paired_multisurface31b_clean17_results.json",17,34,{"champion_5min":"champion_multi","multisurface_5min":"multisurface"}),
+            ("fork","paired_fork31b_results.json",17,34,{"champion_5min":"champion_fork"}),
+          ]
+          vectors={};common=None
+          for folder,name,n,m,arms in sources:
+              d=json.loads((root/folder/name).read_text())
+              ids=d["selected_public_dev_ids"]
+              assert d["status"]=="completed" and len(ids)==len(set(ids))==n and len(d["results"])==m
+              if n==17:assert hashlib.sha256("|".join(sorted(ids)).encode()).hexdigest()=="231db5d504930562c4dc78f696a56009635f02bfcf4a79023531d2a3a7eb8bd2"
+              if common is None:common=sorted(ids)
+              assert set(common)<=set(ids)
+              for source,target in arms.items():
+                  rows=[r for r in d["results"] if r["arm"]==source and r["instance_id"] in common]
+                  assert len(rows)==len(common) and len({r["instance_id"] for r in rows})==len(common)
+                  assert all(r["status"]=="completed" and type(r["resolved"]) is bool for r in rows)
+                  vectors[target]={r["instance_id"]:r["resolved"] for r in rows}
+          pairs={}
+          for a,b in itertools.combinations(vectors,2):
+              x,y=vectors[a],vectors[b]
+              pairs[a+"__"+b]={"both":sum(x[t] and y[t] for t in common),"a_only":sum(x[t] and not y[t] for t in common),"b_only":sum(y[t] and not x[t] for t in common),"neither":sum(not x[t] and not y[t] for t in common)}
+          print("FINAL_PAIR_EVIDENCE="+json.dumps({"n":len(common),"reused":True,"same_cases_not_same_run":True,"counts":{k:sum(v.values()) for k,v in vectors.items()},"paired_counts":pairs,"no_private_prediction":True,"no_ensemble":True},sort_keys=True),flush=True)
+          PY
