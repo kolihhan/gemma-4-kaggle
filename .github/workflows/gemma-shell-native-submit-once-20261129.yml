@@ -1,0 +1,38 @@
+name: Gemma Shell Native owner-authorized official one-shot submit
+on:
+  push:
+    branches: [research/independent-reset-20261128]
+    paths: [.github/workflows/gemma-shell-native-submit-once-20261129.yml]
+permissions: {contents: read}
+concurrency:
+  group: gemma-official-submit
+  cancel-in-progress: false
+jobs:
+  submit:
+    if: github.event.head_commit.message == 'GO_SHELL_NATIVE_OFFICIAL_ONCE_20261129'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Verify staged remote bytes and perform exactly one authorized official submission
+        run: |
+          set -euo pipefail
+          pip install -q kaggle==2.2.5 six==1.17.0
+          root="$(mktemp -d)"
+          trap 'rm -rf "$root"' EXIT
+          kaggle kernels output kolihhan/gemma4-shell-native-submit-20261129/1 -p "$root" -o >/dev/null
+          printf '%s  %s\n' c3459ef598c2e3bf991a5ced39d80e94fcbd027c5f0c9b5451eea28edd998eec "$root/submission.zip" | sha256sum -c -
+          ROOT="$root" python - <<'PY'
+          import os
+          from pathlib import Path
+          from scripts import submit_budget_c_official_once_20261127 as guard
+          guard.KERNEL="kolihhan/gemma4-shell-native-submit-20261129"
+          guard.MARKER="gemma31-shell-native-v1-5min60-20261129"
+          guard.CANDIDATE_SHA="c3459ef598c2e3bf991a5ced39d80e94fcbd027c5f0c9b5451eea28edd998eec"
+          guard.submit_exact_once(Path(os.environ["ROOT"])/"submission.zip")
+          PY
