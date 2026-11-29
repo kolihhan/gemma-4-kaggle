@@ -1,0 +1,37 @@
+name: Gemma action branch exact ADK continuation probe CPU
+on:
+  push:
+    branches: [research/independent-reset-20261128]
+    paths: [.github/workflows/gemma-action-branch-continuation-20261129.yml]
+permissions: {contents: read}
+jobs:
+  probe:
+    if: github.event.head_commit.message == 'GO_ACTION_BRANCH_CONTINUATION_CPU_20261129'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Compile and retrieve exact source and pinned official CPU libraries
+        run: |
+          set -euo pipefail
+          python -m py_compile scripts/probe_action_branch_continuation_20261129.py
+          pip install -q kaggle==2.2.5 six==1.17.0
+          mkdir -p /tmp/branch-probe/{source,wheels}
+          kaggle kernels output lynnsakurai/gemma-4-budget-fit-agent-w-bounded-rescue/2 -p /tmp/branch-probe/source -o >/dev/null
+          for wheel in adk_submission-0.2.13-py3-none-any.whl google_adk-1.36.1-py3-none-any.whl adk_eval_core-0.1.0-py3-none-any.whl swegemma-0.2.11-py3-none-any.whl; do
+            kaggle datasets download -d metric/gemma-4-developer-agent-wheelhouse -f "$wheel" -p /tmp/branch-probe/wheels --unzip >/dev/null
+          done
+          printf '%s  %s\n' f156f0bd84580ccb9334726d114d7a5481f16d3a6e2887cc4d276ced0ef8d99d /tmp/branch-probe/wheels/adk_submission-0.2.13-py3-none-any.whl 9ad876581f3acde8ec3c369858f0834e2b9f41a3cffce3ca42f09cb090aea9d3 /tmp/branch-probe/wheels/swegemma-0.2.11-py3-none-any.whl | sha256sum -c -
+          pip install -q /tmp/branch-probe/wheels/*.whl
+      - name: Execute matched real ADK lifecycle with scripted model, no Gemma inference
+        run: |
+          set -euo pipefail
+          python -m scripts.probe_action_branch_continuation_20261129 --source /tmp/branch-probe/source/submission.zip --out /tmp/branch-probe/candidate.zip
+      - name: Remove transient files
+        if: always()
+        run: rm -rf /tmp/branch-probe
