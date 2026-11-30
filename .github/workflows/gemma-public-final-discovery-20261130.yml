@@ -1,0 +1,48 @@
+name: Gemma final-window public scored candidate discovery
+on:
+  push:
+    branches: [research/independent-reset-20261128]
+    paths: [.github/workflows/gemma-public-final-discovery-20261130.yml]
+permissions: {contents: read}
+jobs:
+  inspect:
+    if: github.event.head_commit.message == 'GO_FINAL_PUBLIC_DISCOVERY_20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: |
+          set -euo pipefail
+          pip install -q kaggle==2.2.5 six==1.17.0
+          python - <<'PY'
+          import json,subprocess
+          from scripts.submit_v2_toolcap60_official_once import authenticated_submissions
+          rows=authenticated_submissions()
+          print("OWN_RECEIPTS="+json.dumps([{k:r.get(k) for k in ("ref","description","status","publicScore")} for r in rows],default=str),flush=True)
+          for args in (["--sort-by","scoreDescending"],["--search","0.24"],["--search","0.22"],["--search","0.23"]):
+              p=subprocess.run(["kaggle","kernels","list","--competition","gemma-4-developer-agent","--page-size","100","-v"]+args,capture_output=True,text=True,timeout=65)
+              print("PUBLIC_QUERY="+json.dumps({"args":args,"rc":p.returncode,"stdout":p.stdout[:24000],"stderr":p.stderr[-800:]}),flush=True)
+          PY
+          root="$(mktemp -d)"
+          trap 'rm -rf "$root"' EXIT
+          for ref in honghanhhh/gemma-4-baseline-lb-0-24 flexonafft/gemma-4-budget-aware-coding-agent-v2; do
+            dest="$root/${ref%%/*}";mkdir "$dest"
+            if kaggle kernels output "$ref" -p "$dest" -o >"$root/pull.log" 2>&1; then
+              ROOT="$dest" REF="$ref" python - <<'PY'
+          import os,hashlib,zipfile,json
+          from pathlib import Path
+          root=Path(os.environ["ROOT"])
+          for p in root.rglob("submission.zip"):
+              with zipfile.ZipFile(p) as z:
+                  m=z.namelist()
+                  print("PUBLIC_ZIP="+json.dumps({"ref":os.environ["REF"],"sha":hashlib.sha256(p.read_bytes()).hexdigest(),"members":m,"config":{n:z.read(n).decode()[:4000] for n in m if n in ("agent.yaml","eval_config.yaml","configs/sampling.yaml")}}),flush=True)
+          PY
+            else
+              echo "PUBLIC_OUTPUT_BLOCKED=$ref"
+            fi
+          done
