@@ -1,0 +1,120 @@
+name: Gemma Mikkel-inspired owner-authorized official one-shot
+on:
+  push:
+    branches: [research/independent-reset-20261128]
+    paths: [.github/workflows/gemma-mikkel-inspired-once-20261130.yml]
+permissions: {contents: read}
+concurrency:
+  group: gemma-official-submit
+  cancel-in-progress: false
+jobs:
+  submit:
+    if: github.event.head_commit.message == 'GO_MIKKEL_INSPIRED_OFFICIAL_ONCE_20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      KERNEL: kolihhan/gemma4-mikkel-inspired-20261130
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Build independent adaptation and verify official schema and state binding
+        run: |
+          set -euo pipefail
+          pip install -q kaggle==2.2.5 six==1.17.0 nbformat
+          root=/tmp/mikkel-final
+          mkdir -p "$root"/{source,public,wheels,stage}
+          kaggle kernels output lynnsakurai/gemma-4-budget-fit-agent-w-bounded-rescue/2 -p "$root/source" -o >/dev/null
+          kaggle kernels pull bliverrigpdoge/lb-0-22-3-tweaks-40-tool-calls-no-training -p "$root/public" -m >/dev/null
+          for wheel in adk_submission-0.2.13-py3-none-any.whl google_adk-1.36.1-py3-none-any.whl adk_eval_core-0.1.0-py3-none-any.whl swegemma-0.2.11-py3-none-any.whl; do
+            kaggle datasets download -d metric/gemma-4-developer-agent-wheelhouse -f "$wheel" -p "$root/wheels" --unzip >/dev/null
+          done
+          printf '%s  %s\n' f156f0bd84580ccb9334726d114d7a5481f16d3a6e2887cc4d276ced0ef8d99d "$root/wheels/adk_submission-0.2.13-py3-none-any.whl" 9ad876581f3acde8ec3c369858f0834e2b9f41a3cffce3ca42f09cb090aea9d3 "$root/wheels/swegemma-0.2.11-py3-none-any.whl" | sha256sum -c -
+          pip install -q "$root"/wheels/*.whl
+          ROOT="$root" python - <<'PY'
+          import ast,base64,hashlib,json,os,re,zipfile
+          from pathlib import Path
+          import nbformat
+          from adk_submission import validate_directory
+          from adk_submission.discovery import discover_declared_models
+          from swegemma.config import build_submission_limits
+          from scripts.build_behavioral_probe_timeout_safe_20261123 import _source_files,_pack,CHAMPION_SHA256,MODEL
+          root=Path(os.environ["ROOT"])
+          public=next((root/"public").glob("*.ipynb")).read_bytes()
+          assert hashlib.sha256(public).hexdigest()=="daa1c162f23058b6e295d9cb997c66ffd8c5963305f1287e7bb3dc1957d7398d"
+          prompts=[]
+          for cell in json.loads(public)["cells"]:
+              if cell["cell_type"]!="code":continue
+              tree=ast.parse("".join(cell["source"]))
+              for n in ast.walk(tree):
+                  if not isinstance(n,ast.Dict):continue
+                  try:d=ast.literal_eval(n)
+                  except (ValueError,TypeError,SyntaxError):continue
+                  if isinstance(d,dict) and isinstance(d.get("prompts/system.md"),str):prompts.append(d["prompts/system.md"])
+          assert len(prompts)==1,"missing unambiguous public prompt literal"
+          tokens=set(re.findall(r"\{([a-zA-Z_][a-zA-Z_0-9]*)\}",prompts[0]))
+          with zipfile.ZipFile(root/"wheels/swegemma-0.2.11-py3-none-any.whl") as z:
+              src=z.read("swegemma/harness/agent_runner.py").decode()
+          tree=ast.parse(src)
+          bindings={k.value for n in ast.walk(tree) if isinstance(n,ast.Dict) for k in n.keys if isinstance(k,ast.Constant) and isinstance(k.value,str)}
+          print("MIKKEL_SOURCE_BINDINGS="+json.dumps({"public_template_tokens":sorted(tokens),"host_problem_description_dict_key":"problem_description" in bindings}),flush=True)
+          assert "problem_description" in tokens and "problem_description" in bindings,"public context pin not confirmed against host"
+          control=_source_files((root/"source/submission.zip").read_bytes())
+          assert hashlib.sha256(_pack(control)).hexdigest()==CHAMPION_SHA256
+          f=dict(control)
+          cfg=f["eval_config.yaml"]
+          assert cfg.count("max_tool_calls: 60")==1
+          f["eval_config.yaml"]=cfg.replace("max_tool_calls: 60","max_tool_calls: 40",1)
+          prompt=control["prompts/system.md"].rstrip()
+          prompt+="\n\n## Finalization\nAfter a successful submit_patch, finish with exactly DONE; do not summarize or call more tools. When close to the tool or time limit, prioritize submitting the best available patch over further exploration. Reserve the final tool call for submission.\n"
+          if "{problem_description}" not in prompt:
+              prompt+="\n## Original issue (session state)\n{problem_description}\n"
+          f["prompts/system.md"]=prompt
+          assert f["agent.yaml"]==control["agent.yaml"] and f["configs/sampling.yaml"]==control["configs/sampling.yaml"]
+          assert f["eval_config.yaml"].replace("max_tool_calls: 40","max_tool_calls: 60",1)==cfg
+          pkg=root/"package";pkg.mkdir()
+          for name,body in f.items():
+              p=pkg/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(body)
+          limits,_=build_submission_limits()
+          validate_directory(pkg,limits=limits)
+          assert discover_declared_models(pkg)=={MODEL}
+          blob=_pack(f);sha=hashlib.sha256(blob).hexdigest()
+          (root/"expected.zip").write_bytes(blob)
+          code="import base64,hashlib\nfrom pathlib import Path\nb=base64.b64decode("+repr(base64.b64encode(blob).decode())+",validate=True)\nassert hashlib.sha256(b).hexdigest()=="+repr(sha)+"\nPath('/kaggle/working/submission.zip').write_bytes(b)\n"
+          nb=nbformat.v4.new_notebook(cells=[nbformat.v4.new_markdown_cell("Exploratory adaptation of Apache-2.0 Budget-Fit V2 by lynnsakurai. Inspiration: Mikkel (bliverrigpdoge/lb-0-22-3-tweaks-40-tool-calls-no-training). Independently worded finalization, issue pin, 40 calls, 5 minutes. Not an exact reproduction or verified 0.22. CPU packaging only."),nbformat.v4.new_code_cell(code)])
+          nb.metadata["kernelspec"]={"display_name":"Python 3","language":"python","name":"python3"}
+          nbformat.validate(nb);(root/"stage/agent.ipynb").write_text(nbformat.writes(nb))
+          kernel=os.environ["KERNEL"]
+          (root/"stage/kernel-metadata.json").write_text(json.dumps({"id":kernel,"title":kernel.split("/")[1],"code_file":"agent.ipynb","language":"python","kernel_type":"notebook","is_private":True,"enable_gpu":False,"enable_tpu":False,"enable_internet":False,"competition_sources":["gemma-4-developer-agent"],"dataset_sources":[],"kernel_sources":[],"model_sources":[]}))
+          print("MIKKEL_ADAPTATION_READY="+json.dumps({"sha":sha,"source_champion":CHAMPION_SHA256,"existing_pin":"{problem_description}" in control["prompts/system.md"],"schema_validation":True,"model":MODEL,"max_time_minutes":5,"max_tool_calls":40,"thinking_budget":4096,"no_inference":True}),flush=True)
+          PY
+      - name: Stage exact bytes and submit once after fresh quota and duplicate checks
+        run: |
+          set -euo pipefail
+          root=/tmp/mikkel-final
+          python -m scripts.kaggle_kernel_absence_guard "$KERNEL"
+          kaggle kernels push -p "$root/stage" -t 300 >"$root/push.log" 2>&1 || { echo MIKKEL_CPU_PUSH_BLOCKED;exit 1; }
+          for i in $(seq 1 24); do
+            st="$(kaggle kernels status "$KERNEL" 2>&1 || true)"
+            case "$st" in
+              *KernelWorkerStatus.COMPLETE*) mkdir "$root/remote";kaggle kernels output "$KERNEL/1" -p "$root/remote" -o >/dev/null;break ;;
+              *KernelWorkerStatus.ERROR*|*KernelWorkerStatus.FAILED*|*KernelWorkerStatus.CANCELLED*) echo MIKKEL_CPU_KERNEL_FAILED;exit 1 ;;
+            esac
+            sleep 20
+          done
+          cmp "$root/expected.zip" "$root/remote/submission.zip"
+          ROOT="$root" python - <<'PY'
+          import hashlib,os
+          from pathlib import Path
+          from scripts import submit_budget_c_official_once_20261127 as guard
+          root=Path(os.environ["ROOT"])
+          guard.KERNEL=os.environ["KERNEL"]
+          guard.MARKER="gemma31-mikkel-inspired-5min40-20261130"
+          guard.CANDIDATE_SHA=hashlib.sha256((root/"expected.zip").read_bytes()).hexdigest()
+          guard.submit_exact_once(root/"remote/submission.zip")
+          PY
+      - name: Remove transient files
+        if: always()
+        run: rm -rf /tmp/mikkel-final
