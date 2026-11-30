@@ -1,0 +1,47 @@
+name: Gemma Mikkel 40-call public source inspection
+on:
+  push:
+    branches: [research/independent-reset-20261128]
+    paths: [.github/workflows/gemma-mikkel-source-check-20261130.yml]
+permissions: {contents: read}
+jobs:
+  inspect:
+    if: github.event.head_commit.message == 'GO_MIKKEL_SOURCE_INSPECTION_20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+    steps:
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: |
+          set -euo pipefail
+          pip install -q kaggle==2.2.5 six==1.17.0
+          root="$(mktemp -d)"
+          trap 'rm -rf "$root"' EXIT
+          mkdir "$root/source" "$root/out"
+          ref=bliverrigpdoge/lb-0-22-3-tweaks-40-tool-calls-no-training
+          kaggle kernels pull "$ref" -p "$root/source" -m >/dev/null
+          kaggle kernels output "$ref" -p "$root/out" -o >/dev/null || echo OUTPUT_UNAVAILABLE
+          ROOT="$root" python - <<'PY'
+          import ast,hashlib,json,os,re
+          from pathlib import Path
+          r=Path(os.environ["ROOT"])
+          p=next((r/"source").glob("*.ipynb"))
+          b=p.read_bytes();assert hashlib.sha256(b).hexdigest()=="daa1c162f23058b6e295d9cb997c66ffd8c5963305f1287e7bb3dc1957d7398d"
+          nb=json.loads(b)
+          print("PUBLIC_OUTPUT_FILES="+json.dumps([{"name":str(p.relative_to(r/"out")),"size":p.stat().st_size} for p in (r/"out").rglob("*") if p.is_file()]),flush=True)
+          for i,c in enumerate(nb["cells"]):
+              s=c.get("source","");s="".join(s) if isinstance(s,list) else s
+              if c["cell_type"]=="markdown":
+                  print("MD_FACTS="+json.dumps({"cell":i,"lines":[line[:1200] for line in s.splitlines() if re.search(r"0\.22|0\.2[34]|licen[cs]e|time budget|tool call|submission|fast exit",line,re.I)][:10]}),flush=True)
+              if c["cell_type"]!="code":continue
+              try:tree=ast.parse(s)
+              except SyntaxError:continue
+              for node in ast.walk(tree):
+                  if isinstance(node,ast.Constant) and isinstance(node.value,str):
+                      v=node.value
+                      if re.search(r"max_tool_calls:|max_time_minutes:|thinking_budget:|model: gemma|agent.yaml|submission.zip|Apache-2.0",v):
+                          print("CONFIG_LITERAL="+json.dumps({"cell":i,"length":len(v),"lines":[line[:250] for line in v.splitlines() if re.search(r"max_tool_calls|timeout_seconds|max_time_minutes|max_turns|thinking_budget|max_output_tokens|temperature|top_p|model:|agent.yaml|submission.zip|Apache-2.0",line)][:25]}),flush=True)
+              print("CODE_STRUCTURE="+json.dumps({"cell":i,"lines":len(s.splitlines()),"imports":[ast.unparse(n) for n in ast.walk(tree) if isinstance(n,(ast.Import,ast.ImportFrom))],"calls":sorted({ast.unparse(n.func)[:100] for n in ast.walk(tree) if isinstance(n,ast.Call)})[:60]}),flush=True)
+          PY
