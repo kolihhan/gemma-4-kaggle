@@ -1,0 +1,49 @@
+name: Gemma final public candidate artifacts read-only
+on:
+  push:
+    branches: [research/independent-reset-20261128]
+    paths: [.github/workflows/gemma-public-final-artifacts-20261130.yml]
+permissions: {contents: read}
+jobs:
+  inspect:
+    if: github.event.head_commit.message == 'GO_FINAL_PUBLIC_ARTIFACTS_20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+    steps:
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: |
+          set -euo pipefail
+          pip install -q kaggle==2.2.5 six==1.17.0
+          root="$(mktemp -d)"
+          trap 'rm -rf "$root"' EXIT
+          for ref in bliverrigpdoge/lb-0-22-3-tweaks-40-tool-calls-no-training honghanhhh/gemma-4-baseline-lb-0-24 honghanhhh/gemma-4-baseline flexonafft/gemma-4-budget-aware-short-prompt; do
+            dest="$root/${ref//\//_}";mkdir -p "$dest"/{source,out}
+            kaggle kernels pull "$ref" -p "$dest/source" -m >"$root/pull.log" 2>&1 || echo "SOURCE_BLOCKED=$ref"
+            kaggle kernels output "$ref" -p "$dest/out" -o >"$root/output.log" 2>&1 || echo "OUTPUT_BLOCKED=$ref"
+            ROOT="$dest" REF="$ref" python - <<'PY'
+          import os,hashlib,json,re,zipfile
+          from pathlib import Path
+          root=Path(os.environ["ROOT"])
+          out={"ref":os.environ["REF"],"archives":[],"notes":[]}
+          for p in (root/"source").glob("*.ipynb"):
+              nb=json.loads(p.read_text())
+              out["source_sha"]=hashlib.sha256(p.read_bytes()).hexdigest()
+              for c in nb.get("cells",[]):
+                  s=c.get("source","");s="".join(s) if isinstance(s,list) else s
+                  if c.get("cell_type")=="markdown":
+                      for line in s.splitlines():
+                          if re.search(r"0\.(?:22|23|24)|license|leaderboard|public score|submission|tool calls|time budget",line,re.I):
+                              out["notes"].append(line[:500])
+          out["notes"]=out["notes"][:35]
+          for p in (root/"source").glob("kernel-metadata.json"):
+              m=json.loads(p.read_text());out["metadata"]={k:m.get(k) for k in ("id","title","license","license_name","kernel_type","version_number")}
+          for p in (root/"out").rglob("submission.zip"):
+              with zipfile.ZipFile(p) as z:
+                  names=z.namelist()
+                  out["archives"].append({"sha":hashlib.sha256(p.read_bytes()).hexdigest(),"members":names,"config":{n:z.read(n).decode()[:3000] for n in names if n in ("agent.yaml","configs/sampling.yaml","eval_config.yaml")},"member_sha":{n:hashlib.sha256(z.read(n)).hexdigest() for n in names}})
+          print("PUBLIC_ARTIFACT="+json.dumps(out),flush=True)
+          PY
+          done
