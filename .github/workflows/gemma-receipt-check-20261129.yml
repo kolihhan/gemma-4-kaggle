@@ -6,7 +6,7 @@ on:
 permissions: {contents: read}
 jobs:
   receipts:
-    if: github.event.head_commit.message == 'GO_RECEIPT_READONLY_RESULT_20261129'
+    if: github.event.head_commit.message == 'GO_RECEIPT_SHELL_FINAL_WINDOW_20261130'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     env:
@@ -23,8 +23,8 @@ jobs:
           r=subprocess.run(["kaggle","competitions","submissions","gemma-4-developer-agent","-v"],capture_output=True,text=True,timeout=75,check=True)
           rows=list(csv.DictReader(io.StringIO(r.stdout.lstrip("\ufeff"))))
           assert rows
-          selected=[{k:x.get(k) for k in ("ref","status","publicScore","date")} for x in rows if x.get("ref") in {"58183466","59001063","58931890","58081411","58019162"}]
-          assert len(selected)==5
+          selected=[{k:x.get(k) for k in ("ref","status","publicScore","date")} for x in rows if x.get("ref") in {"58183466","59001063","58931890","58081411","58019162","59096912"}]
+          assert len(selected)==6
           print("RECEIPTS="+json.dumps(selected),flush=True)
           api=KaggleApi();api.authenticate()
           q=api.competition_get_submission_limits("gemma-4-developer-agent")
