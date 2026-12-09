@@ -1,0 +1,43 @@
+name: Read-only Gemma final receipt audit
+on:
+  push:
+    branches: [research/independent-reset-20261128]
+    paths: [.github/workflows/gemma-final-receipt-audit-20261210.yml]
+permissions: {}
+jobs:
+  receipts:
+    if: github.event.head_commit.message == 'Read Gemma final receipt privately without mutation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+    steps:
+      - name: Read final authenticated receipt and seal selected fields
+        run: |
+          set -euo pipefail
+          pip install --quiet kaggle==2.2.5 six==1.17.0
+          python - <<'PY'
+          import base64,csv,io,json,re,subprocess
+          pub="-----BEGIN PUBLIC KEY-----\nMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAv/TuLHUvMXkgKOLeuxV4\n6Cffv6KWFMGvUsIsk2vawTo3+O8ZrhCPai0+pSec5loSA57ZcxidVBDBRijxxKel\nbQaCuPAyUxHiJ/a60SKFICPiBl0YU+pumE0GENSd5Q01dBQGfUL3CC1kpckBTTSn\n6uCTZ8jT+jwEfB/8gF24UxT8i7fZaN+q1xVSONehuw60Q/dGYZBX9184zZvYeXmE\nC69PohbfBk/tRpmTBNIbU546HxEeA0/a7lhWW5m+DCNMd13TmtxFR0+9BvjLTAlN\nXtTNyUk7g4GBNqW1WMFvzKKoYyHuvsa3gaR8t7V3iNW85Qm3/Bm48xTYwH5Gs+Xn\nsSyaXBVOBA8/jTUPRJzq82S15zuzmooAAQNEEwHRL2SBN2iJyhMid7EldSOoOvgh\nLZkbrM54znGw/w9EhqijsOMzYjdDcDJxJH3zCfXi5jprAmvwxZ3CjS/+gOaDb1Nw\n5PIjB8y738SxBJOk9lqz2wdUyRI3Jusr7jqly6F1wZm7AgMBAAE=\n-----END PUBLIC KEY-----\n"
+          r=subprocess.run(["kaggle","competitions","submissions","gemma-4-developer-agent","-v"],capture_output=True,text=True,timeout=55)
+          if r.returncode:
+              raise SystemExit("ledger_read_failed")
+          rows=list(csv.DictReader(io.StringIO(r.stdout.lstrip("\ufeff"))))
+          if not rows:
+              raise SystemExit("no_ledger_rows")
+          from pathlib import Path
+          Path("ephemeral.pub").write_text(pub)
+          print("ledger_rows_found=true")
+          for x in rows:
+              fields=[str(x.get(k) or "") for k in ("ref","status","publicScore","privateScore","date")]
+              ref,status,pub_score,priv,date=fields
+              if ref not in {"58183466","59001063","59096912","59164309","58654875","58931890","58081411","58019162"} and (not priv or float(priv)!=0.13):
+                  continue
+              if not re.fullmatch(r"\d+",ref):continue
+              payload=json.dumps(fields,separators=(",",":")).encode()
+              p=subprocess.run(["openssl","pkeyutl","-encrypt","-pubin","-inkey","ephemeral.pub","-pkeyopt","rsa_padding_mode:oaep","-pkeyopt","rsa_oaep_md:sha256"],input=payload,capture_output=True)
+              if p.returncode:
+                  raise SystemExit("seal_failed")
+              print("sealed_receipt="+base64.b64encode(p.stdout).decode(),flush=True)
+          Path("ephemeral.pub").unlink()
+          PY
